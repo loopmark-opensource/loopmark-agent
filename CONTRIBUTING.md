@@ -74,6 +74,15 @@ Rules:
 5. Do not commit `.env`, credentials, or `data/` (may contain PII).
 6. Open the PR against the branch you started from (`main` or `dev`) with a short summary and test plan.
 
+## Security expectations for contributions
+
+Every PR is reviewed by a maintainer before it can merge, and CI checks it automatically (see [SECURITY.md](SECURITY.md)). To keep reviews quick:
+
+- Don't add binaries, `.pth` files, install hooks, or packages from non-PyPI indexes.
+- Explain any new dependency in the PR description (what it's for, why an existing one won't do).
+- Avoid `eval`/`exec`, `shell=True`, `pickle`, and encoded blobs. If the **Suspicious code scan** flags a line that is legitimate, say why in the PR.
+- Report vulnerabilities privately, never in an issue (see [SECURITY.md](SECURITY.md)).
+
 ## OSS vs paid boundary
 
 **In scope for this repo (OSS):** CLI agents, tools, local storage, audience research (website + CRM import), publishing helpers that use the user's own API keys, docs, and tests.

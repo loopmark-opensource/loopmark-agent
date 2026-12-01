@@ -36,3 +36,21 @@ def test_dev_lets_sync_workflow_fast_forward():
 
 def test_main_has_no_integration_bypass():
     assert all(a["actor_type"] != "Integration" for a in _load("main").get("bypass_actors", []))
+
+
+@pytest.mark.parametrize("branch", ["main", "dev"])
+def test_branch_requires_code_owner_review(branch):
+    (rule,) = [r for r in _load(branch)["rules"] if r["type"] == "pull_request"]
+    params = rule["parameters"]
+    assert params["required_approving_review_count"] >= 1
+    assert params["require_code_owner_review"] is True
+    assert params["dismiss_stale_reviews_on_push"] is True
+    assert "Dependency review" in _required_checks(_load(branch))
+
+
+def test_codeowners_covers_everything_and_ci_paths():
+    owners = (RULESETS.parent / "CODEOWNERS").read_text(encoding="utf-8")
+    rules = [line.split()[0] for line in owners.splitlines() if line.strip() and not line.startswith("#")]
+    assert rules[0] == "*"
+    for path in ("/.github/", "/scripts/", "/tests/", "/pyproject.toml", "/requirements*.txt"):
+        assert path in rules
