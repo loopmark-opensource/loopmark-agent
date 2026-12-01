@@ -10,9 +10,16 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langgraph.errors import GraphRecursionError
 
 from agents.graph import get_marketing_graph
 from config import config
+
+#: Reply when a turn hits AGENT_RECURSION_LIMIT before the agent answers.
+STEP_LIMIT_REPLY = (
+    "I couldn't finish this request within the allowed number of steps. "
+    "Some actions may already have completed; check their status before retrying."
+)
 
 
 @dataclass
@@ -46,7 +53,23 @@ def run_agent(
     conversation: list[BaseMessage] = list(history or [])
     conversation.append(HumanMessage(content=message.strip()))
 
-    result = graph.invoke({"messages": conversation, "model": selected_model})
+    try:
+        result = graph.invoke(
+            {"messages": conversation, "model": selected_model},
+            config={"recursion_limit": config.AGENT_RECURSION_LIMIT},
+        )
+    except GraphRecursionError:
+        # The graph raised before returning any state, so nothing it produced this
+        # turn is kept: no routed intent ("unknown") and no partial tool-call
+        # messages, which would leave the history unusable for the next turn.
+        # Tools that already ran (a logged complaint, a post) are not undone,
+        # which is why the reply asks to check before retrying.
+        reply_message = AIMessage(content=STEP_LIMIT_REPLY)
+        return AgentResult(
+            reply=STEP_LIMIT_REPLY,
+            intent="unknown",
+            messages=[*conversation, reply_message],
+        )
     updated_messages: list[BaseMessage] = result["messages"]
     intent = result.get("intent", "unknown")
 
