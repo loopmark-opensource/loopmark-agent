@@ -9,7 +9,7 @@ from config import config
 
 
 class _FakeGraph:
-    def invoke(self, state):
+    def invoke(self, state, config=None):
         messages = list(state["messages"])
         messages.append(AIMessage(content="Test reply"))
         return {"messages": messages, "intent": "posting"}
@@ -28,7 +28,7 @@ def test_run_agent_returns_structured_result(monkeypatch):
 
 def test_run_agent_empty_reply_when_no_ai_message(monkeypatch):
     class _EmptyGraph:
-        def invoke(self, state):
+        def invoke(self, state, config=None):
             return {"messages": state["messages"], "intent": "unknown"}
 
     monkeypatch.setattr("core.run.get_marketing_graph", lambda: _EmptyGraph())
@@ -41,9 +41,9 @@ def test_model_override_is_local_to_one_call(monkeypatch):
     models = []
 
     class RecordingGraph(_FakeGraph):
-        def invoke(self, state):
+        def invoke(self, state, config=None):
             models.append(state.get("model"))
-            return super().invoke(state)
+            return super().invoke(state, config)
 
     monkeypatch.setattr(config, "OPENAI_MODEL", "default-model")
     monkeypatch.setattr("core.run.get_marketing_graph", lambda: RecordingGraph())

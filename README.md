@@ -200,6 +200,7 @@ loopmark-agent chat
 |---|---|---|
 | `OPENAI_MODEL` | `gpt-4o` | Model to use. Set to `gpt-4o-mini` for lower cost |
 | `OPENAI_TEMPERATURE` | `0.7` | Default temperature |
+| `AGENT_RECURSION_LIMIT` | `25` | Graph steps one turn may take (a step limit, not an exact count of model calls). A turn that hits it, for example a model that keeps calling tools, replies that it couldn't finish instead of running thousands of calls. Minimum `3` |
 
 ### Optional — LangSmith tracing
 
