@@ -107,6 +107,8 @@ You act as the **data controller**. The agent persists JSON under `data/` (or yo
 
 **Third parties:** OpenAI receives prompts you trigger (website excerpts, CRM summaries, chat). Configure keys in `.env` only; review [OpenAI policies](https://openai.com/policies). Publishing integrations (Twitter, LinkedIn, Buffer) are separate and opt-in.
 
+**File permissions:** data files are written owner-only (`0600`), atomically, and a newly created `DATA_DIR` is `0700`. An existing `DATA_DIR` is left as is (it may be a shared volume), so check it with `ls -ld data`; `loopmark-agent serve` refuses to start with `LOOPMARK_API_KEY` set if `DATA_DIR` is group- or world-writable.
+
 **Recommendations:** Do not commit `data/` or CRM exports; import minimal columns; meet GDPR/CCPA/consent requirements for your jurisdiction; delete local JSON when offboarding users.
 
 ---
@@ -214,6 +216,7 @@ loopmark-agent chat
 
 | Variable | Platform | Description |
 |---|---|---|
+| `LOOPMARK_ALLOW_LIVE_PUBLISH` | All | `true` to allow real posts. **Off by default**: publish tools only say what they would post |
 | `TWITTER_API_KEY` | Twitter/X | App API key |
 | `TWITTER_API_SECRET` | Twitter/X | App API secret |
 | `TWITTER_ACCESS_TOKEN` | Twitter/X | User access token |
@@ -302,6 +305,18 @@ loopmark-agent serve                  # http://127.0.0.1:8000, OpenAPI docs at /
 
 Set `LOOPMARK_API_KEY` to require an `X-API-Key` header on every endpoint except `/health`. `serve` refuses to bind beyond localhost without it. Website fetches (CLI and `/analyze/website`) reject private, loopback, and link-local addresses, validate redirect hops, and pin connections to the resolved public IP.
 
+**Limits** (override with env vars; see `api/limits.py`):
+
+| Limit | Default | Env var | Response |
+|---|---|---|---|
+| Request body | 1,000,000 bytes | `LOOPMARK_API_MAX_BODY_BYTES` | 413 |
+| `POST /chat` per client | 20 / minute | `LOOPMARK_API_CHAT_PER_MIN` | 429 + `Retry-After` |
+| `POST /analyze/website` per client | 10 / minute | `LOOPMARK_API_ANALYZE_PER_MIN` | 429 + `Retry-After` |
+| Chat history / message | 50 turns / 8,000 chars | — | 422 |
+| CRM import | 5,000 rows per request, 50,000 stored | — | 413 |
+
+Rate limits are in memory, per process: run a single worker, or also limit at your reverse proxy.
+
 ---
 
 ## Example prompts
@@ -388,10 +403,13 @@ Score lead LEAD-1234567890 at 75 — they booked a demo call.
 ```
 1. You ask the agent to write and schedule a post
 2. Agent saves it to data/posts.json with status "scheduled"
-3. Scheduler (or manual publish) picks up posts when scheduled_date arrives
-4. Post goes live via Twitter, LinkedIn, or Buffer
-5. Status updates to "published" or "failed"
+3. You approve it:  loopmark-agent approve POST-ID
+4. Scheduler (or manual publish) picks up approved posts when scheduled_date arrives
+5. Post goes live via Twitter, LinkedIn, or Buffer
+6. Status updates to "published" or "failed"
 ```
+
+**Human gate:** the agent can draft and schedule, but cannot post on its own. A live post needs `LOOPMARK_ALLOW_LIVE_PUBLISH=true` **and** a human approval of that exact text, either `loopmark-agent approve POST-ID` (stored as a content hash, so edited text needs re-approval) or a y/N prompt when you chat in a terminal. The scheduler and REST API never prompt; they only publish approved posts. Every attempt is logged with the platform and a SHA-256 of the content.
 
 ### Posting options
 

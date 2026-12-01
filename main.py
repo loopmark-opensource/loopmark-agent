@@ -5,6 +5,7 @@ Marketing Agent — CLI entry point.
 Usage:
     loopmark-agent chat             # interactive chat (after pip install)
     loopmark-agent stats
+    loopmark-agent approve POST-ID  # allow a saved post to be published live
     loopmark-agent serve            # REST API (needs `pip install loopmark-agent[api]`)
     python main.py chat             # from a local clone
 """
@@ -147,20 +148,62 @@ def stats():
     console.print()
 
 
+def _data_dir_is_shared_writable() -> bool:
+    """True when DATA_DIR exists and other users could plant or replace data files (POSIX only)."""
+    if os.name != "posix" or not os.path.isdir(config.DATA_DIR):
+        return False
+    return bool(os.stat(config.DATA_DIR).st_mode & 0o022)
+
+
+@app.command()
+def approve(
+    post_id: str = typer.Argument(..., help="Saved post ID, e.g. POST-1a2b..."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt"),
+):
+    """Approve a saved post for live publishing (the agent cannot do this itself)."""
+    from rich.prompt import Confirm
+
+    from tools.publish_guard import approve_post, find_post, live_publish_enabled
+
+    post = find_post(post_id)
+    if not post:
+        console.print(f"[error]ERROR:[/error] No saved post with ID {post_id}.")
+        raise typer.Exit(code=1)
+
+    console.print(
+        Panel(post.get("content", ""), title=f"{post.get('platform', '?')} · {post_id}", border_style="yellow")
+    )
+    if not yes and not Confirm.ask("Approve this exact text for live publishing?", default=False):
+        console.print("[info]Not approved.[/info]")
+        raise typer.Exit(code=1)
+
+    approve_post(post_id)
+    console.print(f"[agent]Approved {post_id}.[/agent] Editing the text later requires approving again.")
+    if not live_publish_enabled():
+        console.print("[info]Live publishing is still off: set LOOPMARK_ALLOW_LIVE_PUBLISH=true in .env.[/info]")
+
+
 @app.command()
 def serve(
     host: str = typer.Option("127.0.0.1", help="Bind address. Set LOOPMARK_API_KEY before exposing beyond localhost."),
     port: int = typer.Option(8000, help="Port to listen on"),
 ):
     """Run the REST API (OpenAPI docs at /docs)."""
+    if host not in ("127.0.0.1", "localhost") and not os.getenv("LOOPMARK_API_KEY"):
+        console.print("[error]ERROR:[/error] Set LOOPMARK_API_KEY before binding to a non-local address.")
+        raise typer.Exit(code=1)
+
+    if os.getenv("LOOPMARK_API_KEY") and _data_dir_is_shared_writable():
+        console.print(
+            f"[error]ERROR:[/error] DATA_DIR {config.DATA_DIR} is group/world-writable and holds PII. "
+            f"Run: chmod 700 {config.DATA_DIR}"
+        )
+        raise typer.Exit(code=1)
+
     try:
         import uvicorn
     except ImportError:
         console.print("[error]ERROR:[/error] Install the API extra: pip install 'loopmark-agent[api]'")
-        raise typer.Exit(code=1)
-
-    if host not in ("127.0.0.1", "localhost") and not os.getenv("LOOPMARK_API_KEY"):
-        console.print("[error]ERROR:[/error] Set LOOPMARK_API_KEY before binding to a non-local address.")
         raise typer.Exit(code=1)
 
     uvicorn.run("api.app:app", host=host, port=port)
