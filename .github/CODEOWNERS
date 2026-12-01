@@ -1,0 +1,14 @@
+# Every change needs an approving review from a code owner (enforced by the
+# main and dev rulesets). Paths below are listed explicitly because changes
+# there can run code in CI, at install time, or on maintainers' machines.
+
+*                       @OkiriGabriel
+
+/.github/               @OkiriGabriel
+/scripts/               @OkiriGabriel
+/tests/                 @OkiriGabriel
+/pyproject.toml         @OkiriGabriel
+/requirements*.txt      @OkiriGabriel
+/credentials/           @OkiriGabriel
+/tools/publish*.py      @OkiriGabriel
+/api/                   @OkiriGabriel
